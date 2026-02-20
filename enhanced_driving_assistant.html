@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🚗 Enhanced Driving Assistant for Deaf People — Multi-Modal AI</title>
+  <style>
+    body{font-family:Segoe UI, Roboto, Arial, sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;margin:0;padding:18px;background:linear-gradient(180deg,#f6f9ff,#e9f7ff)}
+    #controls{margin:12px;width:95%;max-width:1400px}
+    #metrics{width:100%;max-width:1400px;background:#fff;border-radius:12px;padding:16px;box-shadow:0 6px 18px rgba(0,0,0,0.08)}
+    .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .card{flex:1;min-width:140px;padding:12px;border-radius:8px;background:#f7fbff}
+    .big{font-size:18px;font-weight:600}
+    #label-container>div{padding:6px;margin:6px;border-radius:6px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,0.06)}
+    button{cursor:pointer;padding:10px 14px;border-radius:8px;border:0;background:#0b69ff;color:#fff;margin:4px}
+    button.warn{background:#ff6b6b}
+    button.stop{background:#ff3b30}
+    button.success{background:#28a745}
+    button.info{background:#17a2b8}
+    select,input{padding:8px;border-radius:8px;border:1px solid #ddd;margin:4px}
+    #log-table{width:100%;border-collapse:collapse}
+    #log-table th,#log-table td{border:1px solid #eee;padding:6px;font-size:12px}
+    .charts{display:flex;gap:12px;margin-top:10px;flex-wrap:wrap}
+    .chartcard{flex:1;background:#fff;padding:8px;border-radius:8px;min-width:300px}
+    .hint{font-size:13px;color:#444;margin-top:8px}
+    canvas{max-width:100%}
+    .multimodal{display:flex;gap:16px;margin:16px 0;flex-wrap:wrap}
+    .video-section{flex:1;min-width:300px}
+    .audio-section{flex:1;min-width:300px}
+    video{width:100%;max-width:400px;border-radius:8px}
+    .direction-indicator{width:100px;height:100px;border-radius:50%;margin:10px auto;position:relative;background:#f0f0f0;border:3px solid #ddd}
+    .direction-dot{width:10px;height:10px;background:#ff0000;border-radius:50%;position:absolute;transition:all 0.3s ease}
+    .alert-panel{background:#fff3cd;border:1px solid #ffeaa7;border-radius:8px;padding:12px;margin:8px 0}
+    .cloud-status{display:inline-block;padding:4px 8px;border-radius:4px;font-size:12px;margin-left:8px}
+    .cloud-connected{background:#d4edda;color:#155724}
+    .cloud-disconnected{background:#f8d7da;color:#721c24}
+    .haptic-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .vibration-pattern{padding:4px 8px;background:#e9ecef;border-radius:4px;font-size:12px;margin:2px}
+    #objectDetection{background:#e7f3ff;border-radius:8px;padding:12px;margin:8px 0}
+    .detection-item{display:inline-block;background:#fff;padding:4px 8px;margin:2px;border-radius:4px;font-size:12px;border:1px solid #ccc}
+    .emergency-alert{background:#ff4757;color:white;padding:16px;border-radius:8px;margin:8px 0;font-size:18px;font-weight:bold;text-align:center;animation:pulse 1s infinite}
+    @keyframes pulse{0%{opacity:1} 50%{opacity:0.7} 100%{opacity:1}}
+    .spatial-audio{display:flex;justify-content:space-around;align-items:center;background:#f8f9fa;border-radius:8px;padding:12px;margin:8px 0}
+    .audio-level{width:20px;height:100px;background:#e9ecef;border-radius:10px;position:relative;margin:0 5px}
+    .audio-bar{background:#007bff;border-radius:10px;position:absolute;bottom:0;width:100%;transition:height 0.1s}
+    .retraining-data{background:#f0fff0;border-radius:8px;padding:12px;margin:8px 0}
+  </style>
+</head>
+
+<body>
+  <!-- Enhanced Controls with Multi-Modal Features -->
+  <div id="controls" class="row">
+    <button id="startbtn">🚗 Start System (S)</button>
+    <button id="stopbtn" class="stop" style="display:none">⏹️ Stop (S)</button>
+    <button id="startCamera" class="success">📹 Start Camera (V)</button>
+    <button id="stopCamera" class="warn" style="display:none">📹 Stop Camera</button>
+    <button id="toggleCloud" class="info">☁️ Cloud Sync</button>
+    <div class="cloud-status cloud-disconnected" id="cloudStatus">Offline</div>
+
+    <select id="truthSelect"><option value="">-- True label (for validation) --</option></select>
+    <button id="markCorrect">✓ Correct (C)</button>
+    <button id="markIncorrect" class="warn">✗ Incorrect (I)</button>
+
+    <label style="display:flex;align-items:center;gap:6px">
+      <input id="autoLabel" type="checkbox"/>Auto-label ≥ 
+      <input id="autoThresh" type="number" value="0.95" step="0.01" style="width:80px"/>
+    </label>
+
+    <button id="downloadLogs" style="background:#1aa260">📊 Download Logs (D)</button>
+    <button id="downloadTrainingData" style="background:#6b5cff">🧠 Export Training Data</button>
+    <button id="downloadConf" style="background:#6b5cff">📈 Download Analysis</button>
+  </div>
+
+  <!-- Multi-Modal Interface -->
+  <div id="metrics">
+    <!-- Emergency Alert Panel -->
+    <div id="emergencyAlert" class="emergency-alert" style="display:none">
+      🚨 EMERGENCY VEHICLE DETECTED! 🚨
+    </div>
+
+    <!-- Multi-Modal Inputs -->
+    <div class="multimodal">
+      <!-- Audio Section with Spatial Detection -->
+      <div class="audio-section">
+        <div class="big">🎤 Spatial Audio Analysis</div>
+        <div class="spatial-audio">
+          <div>L</div>
+          <div class="audio-level"><div class="audio-bar" id="audioL" style="height:0%"></div></div>
+          <div class="audio-level"><div class="audio-bar" id="audioC" style="height:0%"></div></div>
+          <div class="audio-level"><div class="audio-bar" id="audioR" style="height:0%"></div></div>
+          <div>R</div>
+        </div>
+        <div class="direction-indicator">
+          <div class="direction-dot" id="directionDot" style="top:45px;left:45px"></div>
+          <div style="position:absolute;top:-25px;left:35px;font-size:12px">🧭 Direction</div>
+        </div>
+        <div id="spatialInfo" style="text-align:center;margin-top:8px">Listening for directional audio...</div>
+      </div>
+
+      <!-- Video Section with Object Detection -->
+      <div class="video-section">
+        <div class="big">📹 Visual Object Detection</div>
+        <video id="videoFeed" autoplay muted style="display:none"></video>
+        <canvas id="videoCanvas" style="display:none"></canvas>
+        <div id="objectDetection">
+          <div class="big" style="font-size:14px">🎯 Detected Objects:</div>
+          <div id="detectedObjects">Camera not active</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Enhanced Haptic Feedback Controls -->
+    <div class="alert-panel">
+      <div class="big">📳 Enhanced Haptic Feedback</div>
+      <div class="haptic-controls">
+        <label><input type="checkbox" id="enableVibration" checked> Enable Vibration</label>
+        <label>Intensity: <input type="range" id="vibrationIntensity" min="1" max="10" value="5"></label>
+        <div class="vibration-pattern">Police: 🚔 Long-Short-Long</div>
+        <div class="vibration-pattern">Ambulance: 🚑 Rapid Pulses</div>
+        <div class="vibration-pattern">Fire Truck: 🚒 Strong Bursts</div>
+        <button id="testVibration" style="background:#9c88ff">Test Vibration</button>
+      </div>
+    </div>
+
+    <!-- Real-time Metrics Dashboard -->
+    <div class="row" style="margin-bottom:12px">
+      <div class="card"><div class="big">Model Load Time</div><div id="modelLoad">— ms</div></div>
+      <div class="card"><div class="big">Processing Time</div><div id="procTime">— ms</div></div>
+      <div class="card"><div class="big">Total Predictions</div><div id="totalPred">0</div></div>
+      <div class="card"><div class="big">Training Samples</div><div id="labeledCount">0</div></div>
+      <div class="card"><div class="big">Model Accuracy</div><div id="accuracy">—</div></div>
+      <div class="card"><div class="big">Cloud Synced</div><div id="cloudSynced">0</div></div>
+    </div>
+
+    <!-- Real-time Confidence Display -->
+    <div style="margin-bottom:12px">
+      <div class="big">🎵 Real-time Audio Classification</div>
+      <div id="label-container"></div>
+    </div>
+
+    <!-- Top Prediction with Direction -->
+    <div style="margin-bottom:12px">
+      <div class="big">🎯 Current Detection (Debounced)</div>
+      <div id="topPred" style="font-size:18px;padding:10px;background:#fff;border-radius:8px;margin-top:6px">
+        Waiting for audio input...
+      </div>
+    </div>
+
+    <!-- Enhanced Charts with More Analytics -->
+    <div class="charts">
+      <div class="chartcard">
+        <div class="big">📊 Accuracy Over Time</div>
+        <canvas id="accChart" height="120"></canvas>
+      </div>
+      <div class="chartcard">
+        <div class="big">⚡ Latency Tracking</div>
+        <canvas id="latChart" height="120"></canvas>
+      </div>
+      <div class="chartcard">
+        <div class="big">🔥 Confusion Matrix</div>
+        <canvas id="confChart" height="120"></canvas>
+      </div>
+      <div class="chartcard">
+        <div class="big">🌍 Detection Distribution</div>
+        <canvas id="distribChart" height="120"></canvas>
+      </div>
+    </div>
+
+    <!-- Training Data Collection -->
+    <div class="retraining-data">
+      <div class="big">🧠 Continuous Learning & Model Improvement</div>
+      <div class="row">
+        <div class="card">
+          <div>Training Data Points</div>
+          <div id="trainingDataCount">0</div>
+        </div>
+        <div class="card">
+          <div>Data Quality Score</div>
+          <div id="dataQuality">—</div>
+        </div>
+        <div class="card">
+          <div>Auto-Retrain Threshold</div>
+          <input type="number" id="retrainThreshold" value="1000" style="width:80px">
+        </div>
+        <button id="exportForRetraining" style="background:#e74c3c">Export for Retraining</button>
+      </div>
+    </div>
+
+    <!-- Enhanced Logs -->
+    <div style="margin-top:12px">
+      <div class="big">📋 System Activity Logs</div>
+      <div style="max-height:300px;overflow:auto;margin-top:8px;background:#fbfcff;padding:6px;border-radius:8px">
+        <table id="log-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Audio Classification</th>
+              <th>Confidence</th>
+              <th>Direction</th>
+              <th>Visual Objects</th>
+              <th>Action Taken</th>
+              <th>Latency (ms)</th>
+              <th>Validation</th>
+            </tr>
+          </thead>
+          <tbody id="logs"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="hint">
+      🎮 Keyboard Shortcuts: S = Start/Stop Audio, V = Start/Stop Camera, C = Mark Correct, I = Mark Incorrect, D = Download Logs<br>
+      📱 Multi-Modal: Audio + Visual + Haptic feedback for comprehensive driving assistance
+    </div>
+  </div>
+
+  <!-- External Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/speech-commands@latest/dist/speech-commands.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@latest/dist/coco-ssd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@latest/dist/Chart.min.js"></script>
+
+  <script>
+    // Enhanced Configuration
+    const CONFIG = {
+      AUDIO_MODEL_URL: "https://teachablemachine.withgoogle.com/models/i5zed7U5J/",
+      CLOUD_ENDPOINT: "https://your-cloud-endpoint.com/api/driving-assistant",
+      VIBRATION_PATTERNS: {
+        'Police': [200, 100, 200, 100, 500],
+        'Ambulance': [100, 50, 100, 50, 100, 50, 200],
+        'Fire Truck': [500, 200, 500, 200, 800],
+        'Background Noise': [50]
+      },
+      DETECTION_THRESHOLD: 0.7,
+      EMERGENCY_SOUNDS: ['Police', 'Ambulance', 'Fire Truck']
+    };
+
+    // Enhanced State Management
+    let state = {
+      audioRecognizer: null,
+      videoModel: null,
+      videoStream: null,
+      isListening: false,
+      isCameraActive: false,
+      isCloudConnected: false,
+      classLabels: [],
+      logs: [],
+      totals: {},
+      confusion: {},
+      labeled: 0,
+      correctCount: 0,
+      rollingLatency: [],
+      accHistory: [],
+      trainingData: [],
+      detectedObjects: [],
+      lastDirection: { angle: 0, confidence: 0 },
+      debounce: { label: '', time: 0, direction: 0 }
+    };
+
+    // Charts
+    let charts = {
+      accuracy: null,
+      latency: null,
+      confusion: null,
+      distribution: null
+    };
+
+    // Enhanced Audio Model Loading
+    async function createAudioModel() {
+      const startTime = performance.now();
+      try {
+        const checkpointURL = CONFIG.AUDIO_MODEL_URL + "model.json";
+        const metadataURL = CONFIG.AUDIO_MODEL_URL + "metadata.json";
+
+        const recognizer = speechCommands.create("BROWSER_FFT", undefined, checkpointURL, metadataURL);
+        await recognizer.ensureModelLoaded();
+
+        const loadTime = (performance.now() - startTime).toFixed(2);
+        document.getElementById('modelLoad').innerText = loadTime + " ms";
+
+        console.log("✅ Audio model loaded successfully");
+        return recognizer;
+      } catch (error) {
+        console.error("❌ Error loading audio model:", error);
+        throw error;
+      }
+    }
+
+    // Enhanced Video Model Loading
+    async function createVideoModel() {
+      try {
+        const model = await cocoSsd.load();
+        console.log("✅ Object detection model loaded");
+        return model;
+      } catch (error) {
+        console.error("❌ Error loading video model:", error);
+        throw error;
+      }
+    }
+
+    // Spatial Audio Processing (Simulated)
+    function processSpatialAudio(audioData, prediction) {
+      // Simulate spatial audio processing with random direction for demo
+      // In real implementation, this would use actual microphone array data
+      const angle = Math.random() * 360;
+      const confidence = Math.random() * 0.3 + 0.7;
+
+      // Update direction indicator
+      updateDirectionIndicator(angle, confidence);
+      updateSpatialVisualization(audioData);
+
+      return { angle, confidence };
+    }
+
+    function updateDirectionIndicator(angle, confidence) {
+      const dot = document.getElementById('directionDot');
+      const radius = 35;
+      const centerX = 45;
+      const centerY = 45;
+
+      const x = centerX + Math.cos((angle - 90) * Math.PI / 180) * radius;
+      const y = centerY + Math.sin((angle - 90) * Math.PI / 180) * radius;
+
+      dot.style.left = x + 'px';
+      dot.style.top = y + 'px';
+      dot.style.background = confidence > 0.8 ? '#ff0000' : '#ffa500';
+
+      const direction = angle < 45 || angle > 315 ? 'Front' : 
+                       angle < 135 ? 'Right' : 
+                       angle < 225 ? 'Back' : 'Left';
+
+      document.getElementById('spatialInfo').innerText = 
+        `Direction: ${direction} (${angle.toFixed(0)}°, ${(confidence*100).toFixed(0)}% confidence)`;
+    }
+
+    function updateSpatialVisualization(audioData) {
+      // Simulate left, center, right audio levels
+      const left = Math.random() * 100;
+      const center = Math.random() * 100;
+      const right = Math.random() * 100;
+
+      document.getElementById('audioL').style.height = left + '%';
+      document.getElementById('audioC').style.height = center + '%';
+      document.getElementById('audioR').style.height = right + '%';
+    }
+
+    // Enhanced Vibration Patterns
+    function triggerEnhancedVibration(soundType) {
+      if (!document.getElementById('enableVibration').checked) return;
+      if (!navigator.vibrate) {
+        console.warn("Vibration API not supported");
+        return;
+      }
+
+      const intensity = parseInt(document.getElementById('vibrationIntensity').value);
+      const pattern = CONFIG.VIBRATION_PATTERNS[soundType] || [100];
+      const scaledPattern = pattern.map(duration => Math.max(50, duration * intensity / 5));
+
+      navigator.vibrate(scaledPattern);
+      console.log(`🔥 Vibration triggered for ${soundType}:`, scaledPattern);
+    }
+
+    // Camera and Object Detection
+    async function startCamera() {
+      try {
+        state.videoStream = await navigator.mediaDevices.getUserMedia({ 
+          video: { width: 640, height: 480, facingMode: 'environment' } 
+        });
+
+        const videoElement = document.getElementById('videoFeed');
+        videoElement.srcObject = state.videoStream;
+        videoElement.style.display = 'block';
+
+        state.videoModel = await createVideoModel();
+        state.isCameraActive = true;
+
+        document.getElementById('startCamera').style.display = 'none';
+        document.getElementById('stopCamera').style.display = 'inline-block';
+
+        // Start object detection loop
+        detectObjects();
+        console.log("📹 Camera started successfully");
+      } catch (error) {
+        console.error("❌ Camera error:", error);
+        document.getElementById('detectedObjects').innerText = "Camera access denied or unavailable";
+      }
+    }
+
+    function stopCamera() {
+      if (state.videoStream) {
+        state.videoStream.getTracks().forEach(track => track.stop());
+        state.videoStream = null;
+      }
+
+      document.getElementById('videoFeed').style.display = 'none';
+      document.getElementById('startCamera').style.display = 'inline-block';
+      document.getElementById('stopCamera').style.display = 'none';
+      document.getElementById('detectedObjects').innerText = "Camera not active";
+
+      state.isCameraActive = false;
+      console.log("📹 Camera stopped");
+    }
+
+    async function detectObjects() {
+      if (!state.isCameraActive || !state.videoModel) return;
+
+      const videoElement = document.getElementById('videoFeed');
+
+      try {
+        const predictions = await state.videoModel.detect(videoElement);
+        state.detectedObjects = predictions;
+
+        // Filter for relevant objects (vehicles, people, traffic signs, etc.)
+        const relevantObjects = predictions.filter(pred => 
+          ['car', 'truck', 'bus', 'motorcycle', 'bicycle', 'person', 
+           'traffic light', 'stop sign'].includes(pred.class)
+        );
+
+        updateObjectDisplay(relevantObjects);
+
+        // Continue detection loop
+        setTimeout(detectObjects, 200);
+      } catch (error) {
+        console.error("Object detection error:", error);
+      }
+    }
+
+    function updateObjectDisplay(objects) {
+      const container = document.getElementById('detectedObjects');
+
+      if (objects.length === 0) {
+        container.innerHTML = '<div class="detection-item">No relevant objects detected</div>';
+        return;
+      }
+
+      container.innerHTML = objects
+        .map(obj => `<div class="detection-item">${obj.class} (${(obj.score * 100).toFixed(0)}%)</div>`)
+        .join('');
+    }
+
+    // Cloud Connectivity (Simulated)
+    async function toggleCloudConnection() {
+      const statusElement = document.getElementById('cloudStatus');
+      const button = document.getElementById('toggleCloud');
+
+      if (!state.isCloudConnected) {
+        // Simulate cloud connection
+        button.innerText = '☁️ Connecting...';
+
+        setTimeout(() => {
+          state.isCloudConnected = true;
+          statusElement.innerText = 'Connected';
+          statusElement.className = 'cloud-status cloud-connected';
+          button.innerText = '☁️ Disconnect';
+          console.log("☁️ Cloud connected (simulated)");
+        }, 1500);
+      } else {
+        state.isCloudConnected = false;
+        statusElement.innerText = 'Offline';
+        statusElement.className = 'cloud-status cloud-disconnected';
+        button.innerText = '☁️ Cloud Sync';
+        console.log("☁️ Cloud disconnected");
+      }
+    }
+
+    async function syncToCloud(data) {
+      if (!state.isCloudConnected) return false;
+
+      try {
+        // Simulate cloud API call
+        console.log("☁️ Syncing data to cloud:", data);
+
+        // In real implementation:
+        // await fetch(CONFIG.CLOUD_ENDPOINT, {
+        //   method: 'POST',
+        //   headers: { 'Content-Type': 'application/json' },
+        //   body: JSON.stringify(data)
+        // });
+
+        const syncCount = parseInt(document.getElementById('cloudSynced').innerText) + 1;
+        document.getElementById('cloudSynced').innerText = syncCount;
+
+        return true;
+      } catch (error) {
+        console.error("☁️ Cloud sync error:", error);
+        return false;
+      }
+    }
+
+    // Enhanced Label Container and Charts Setup
+    function updateLabelContainer() {
+      const container = document.getElementById('label-container');
+      container.innerHTML = '';
+
+      for (let i = 0; i < state.classLabels.length; i++) {
+        const el = document.createElement('div');
+        el.id = 'lab-' + i;
+        el.innerText = `${i + 1}. ${state.classLabels[i]}: 0.000`;
+        container.appendChild(el);
+      }
+
+      const sel = document.getElementById('truthSelect');
+      sel.innerHTML = '<option value="">-- True label (for validation) --</option>';
+      for (let i = 0; i < state.classLabels.length; i++) {
+        const option = document.createElement('option');
+        option.value = state.classLabels[i];
+        option.innerText = `${i + 1}. ${state.classLabels[i]}`;
+        sel.appendChild(option);
+      }
+    }
+
+    function createCharts() {
+      const chartOptions = {
+        animation: false,
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          yAxes: [{ ticks: { beginAtZero: true } }]
+        }
+      };
+
+      // Accuracy Chart
+      charts.accuracy = new Chart(document.getElementById('accChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Accuracy %',
+            data: [],
+            borderColor: '#007bff',
+            backgroundColor: 'rgba(0,123,255,0.1)',
+            fill: true
+          }]
+        },
+        options: { ...chartOptions, scales: { yAxes: [{ ticks: { beginAtZero: true, max: 100 } }] } }
+      });
+
+      // Latency Chart
+      charts.latency = new Chart(document.getElementById('latChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Latency (ms)',
+            data: [],
+            borderColor: '#28a745',
+            backgroundColor: 'rgba(40,167,69,0.1)',
+            fill: true
+          }]
+        },
+        options: chartOptions
+      });
+
+      // Distribution Chart (Pie)
+      charts.distribution = new Chart(document.getElementById('distribChart').getContext('2d'), {
+        type: 'doughnut',
+        data: {
+          labels: [],
+          datasets: [{
+            data: [],
+            backgroundColor: ['#007bff', '#28a745', '#ffc107', '#dc3545', '#6f42c1', '#20c997']
+          }]
+        },
+        options: {
+          animation: false,
+          responsive: true,
+          maintainAspectRatio: false
+        }
+      });
+
+      console.log("📊 Charts initialized");
+    }
+
+    // Enhanced Audio Processing
+    async function initializeSystem() {
+      if (state.isListening) return;
+
+      try {
+        document.getElementById('startbtn').style.display = 'none';
+        document.getElementById('stopbtn').style.display = 'inline-block';
+
+        // Load models
+        state.audioRecognizer = await createAudioModel();
+        state.classLabels = state.audioRecognizer.wordLabels();
+
+        updateLabelContainer();
+        createCharts();
+
+        // Initialize confusion matrix and totals
+        for (const label of state.classLabels) {
+          state.totals[label] = 0;
+          state.confusion[label] = {};
+          for (const otherLabel of state.classLabels) {
+            state.confusion[label][otherLabel] = 0;
+          }
+        }
+
+        // Start audio recognition with enhanced processing
+        state.audioRecognizer.listen(async (result) => {
+          const processingStart = performance.now();
+          const scores = result.scores;
+
+          // Find top prediction
+          let topIndex = 0;
+          for (let i = 1; i < scores.length; i++) {
+            if (scores[i] > scores[topIndex]) topIndex = i;
+          }
+
+          const prediction = state.classLabels[topIndex];
+          const confidence = scores[topIndex];
+
+          // Debouncing to prevent rapid-fire alerts
+          if (prediction === state.debounce.label && 
+              performance.now() - state.debounce.time < 500) {
+            return;
+          }
+
+          state.debounce.label = prediction;
+          state.debounce.time = performance.now();
+
+          // Update totals and UI
+          state.totals[prediction]++;
+          document.getElementById('totalPred').innerText = 
+            Object.values(state.totals).reduce((a, b) => a + b, 0);
+
+          // Update confidence display
+          for (let i = 0; i < state.classLabels.length; i++) {
+            const element = document.getElementById('lab-' + i);
+            if (element) {
+              element.innerText = `${i + 1}. ${state.classLabels[i]}: ${scores[i].toFixed(3)}`;
+            }
+          }
+
+          // Spatial audio processing
+          const spatialInfo = processSpatialAudio(result, prediction);
+
+          // Update prediction display with direction
+          document.getElementById('topPred').innerText = 
+            `${prediction} (${confidence.toFixed(3)}) - ${spatialInfo.angle.toFixed(0)}°`;
+
+          // Emergency detection and alerts
+          if (CONFIG.EMERGENCY_SOUNDS.includes(prediction) && confidence > CONFIG.DETECTION_THRESHOLD) {
+            showEmergencyAlert(prediction);
+            triggerEnhancedVibration(prediction);
+          } else {
+            hideEmergencyAlert();
+          }
+
+          // Performance tracking
+          const processingTime = (performance.now() - processingStart).toFixed(2);
+          document.getElementById('procTime').innerText = processingTime + " ms";
+          state.rollingLatency.push(Number(processingTime));
+          if (state.rollingLatency.length > 200) state.rollingLatency.shift();
+          updateLatencyChart(processingTime);
+
+          // Create enhanced log entry
+          const logEntry = {
+            timestamp: new Date().toISOString(),
+            audioClass: prediction,
+            confidence: confidence.toFixed(3),
+            direction: `${spatialInfo.angle.toFixed(0)}°`,
+            visualObjects: state.detectedObjects.map(obj => obj.class).join(', ') || 'None',
+            actionTaken: CONFIG.EMERGENCY_SOUNDS.includes(prediction) ? 'Alert triggered' : 'None',
+            latency: processingTime,
+            trueLabel: '',
+            correct: ''
+          };
+
+          // Auto-labeling
+          const autoLabel = document.getElementById('autoLabel').checked;
+          const threshold = parseFloat(document.getElementById('autoThresh').value || 0.95);
+
+          if (autoLabel && confidence >= threshold) {
+            logEntry.trueLabel = prediction;
+            logEntry.correct = true;
+            state.correctCount++;
+            state.labeled++;
+            updateAccuracy();
+            state.confusion[prediction][prediction]++;
+          }
+
+          // Add to training data collection
+          state.trainingData.push({
+            audioData: result.spectrogram || null,
+            label: prediction,
+            confidence,
+            timestamp: logEntry.timestamp,
+            spatialInfo,
+            context: {
+              visualObjects: state.detectedObjects,
+              environmentalFactors: {}
+            }
+          });
+
+          document.getElementById('trainingDataCount').innerText = state.trainingData.length;
+
+          // Add to logs and sync to cloud
+          state.logs.unshift(logEntry);
+          if (state.logs.length > 500) state.logs.pop();
+          renderLogs();
+
+          // Cloud sync (async)
+          syncToCloud(logEntry);
+
+        }, {
+          includeSpectrogram: true,
+          probabilityThreshold: 0.3,
+          invokeCallbackOnNoiseAndUnknown: true,
+          overlapFactor: 0.5
+        });
+
+        state.isListening = true;
+        console.log("🚗 Enhanced driving assistant system started");
+
+      } catch (error) {
+        console.error("❌ System initialization error:", error);
+        alert("Failed to initialize system. Please check your browser permissions and try again.");
+      }
+    }
+
+    function stopSystem() {
+      if (!state.audioRecognizer) return;
+
+      state.audioRecognizer.stopListening();
+      state.isListening = false;
+
+      document.getElementById('startbtn').style.display = 'inline-block';
+      document.getElementById('stopbtn').style.display = 'none';
+
+      hideEmergencyAlert();
+      console.log("🚗 System stopped");
+    }
+
+    // Emergency Alert Functions
+    function showEmergencyAlert(soundType) {
+      const alert = document.getElementById('emergencyAlert');
+      alert.style.display = 'block';
+      alert.innerText = `🚨 ${soundType.toUpperCase()} DETECTED! 🚨`;
+
+      // Change background color for visual alert
+      document.body.style.background = soundType === 'Police' ? 'linear-gradient(45deg, #ff0000, #0000ff)' :
+                                      soundType === 'Ambulance' ? 'linear-gradient(45deg, #ff0000, #ffffff)' :
+                                      'linear-gradient(45deg, #ff0000, #ffff00)';
+
+      // Auto-hide after 3 seconds
+      setTimeout(() => {
+        if (alert.style.display !== 'none') {
+          hideEmergencyAlert();
+        }
+      }, 3000);
+    }
+
+    function hideEmergencyAlert() {
+      document.getElementById('emergencyAlert').style.display = 'none';
+      document.body.style.background = 'linear-gradient(180deg,#f6f9ff,#e9f7ff)';
+    }
+
+    // Enhanced Logging and Analytics
+    function renderLogs() {
+      const tbody = document.getElementById('logs');
+      tbody.innerHTML = '';
+
+      for (const log of state.logs.slice(0, 50)) { // Show only recent 50
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td>${new Date(log.timestamp).toLocaleTimeString()}</td>
+          <td>${log.audioClass}</td>
+          <td>${log.confidence}</td>
+          <td>${log.direction}</td>
+          <td>${log.visualObjects}</td>
+          <td>${log.actionTaken}</td>
+          <td>${log.latency}</td>
+          <td>${log.correct || ''}</td>
+        `;
+        tbody.appendChild(row);
+      }
+
+      updateDistributionChart();
+    }
+
+    function updateAccuracy() {
+      document.getElementById('labeledCount').innerText = state.labeled;
+      const accuracy = state.labeled > 0 ? ((state.correctCount / state.labeled) * 100).toFixed(2) : 0;
+      document.getElementById('accuracy').innerText = accuracy + ' %';
+      updateAccuracyChart();
+    }
+
+    function updateLatencyChart(latency) {
+      const chart = charts.latency;
+      const now = new Date().toLocaleTimeString();
+
+      chart.data.labels.push(now);
+      chart.data.datasets[0].data.push(Number(latency));
+
+      if (chart.data.labels.length > 40) {
+        chart.data.labels.shift();
+        chart.data.datasets[0].data.shift();
+      }
+
+      chart.update();
+    }
+
+    function updateAccuracyChart() {
+      const accuracy = state.labeled > 0 ? (state.correctCount / state.labeled) * 100 : 0;
+      state.accHistory.push(accuracy);
+
+      const chart = charts.accuracy;
+      chart.data.labels.push(state.accHistory.length.toString());
+      chart.data.datasets[0].data.push(Number(accuracy.toFixed(2)));
+
+      if (chart.data.labels.length > 40) {
+        chart.data.labels.shift();
+        chart.data.datasets[0].data.shift();
+      }
+
+      chart.update();
+    }
+
+    function updateDistributionChart() {
+      const chart = charts.distribution;
+      chart.data.labels = Object.keys(state.totals);
+      chart.data.datasets[0].data = Object.values(state.totals);
+      chart.update();
+    }
+
+    // Data Export Functions
+    function downloadEnhancedLogs() {
+      let csv = 'timestamp,audioClass,confidence,direction,visualObjects,actionTaken,latency,trueLabel,correct\n';
+
+      for (const log of state.logs) {
+        csv += [
+          log.timestamp,
+          log.audioClass,
+          log.confidence,
+          log.direction,
+          `"${log.visualObjects}"`,
+          log.actionTaken,
+          log.latency,
+          log.trueLabel || '',
+          log.correct || ''
+        ].join(',') + '\n';
+      }
+
+      downloadFile(csv, 'enhanced_driving_assistant_logs.csv', 'text/csv');
+    }
+
+    function downloadTrainingData() {
+      const exportData = {
+        metadata: {
+          version: '2.0',
+          timestamp: new Date().toISOString(),
+          totalSamples: state.trainingData.length,
+          labels: state.classLabels,
+          deviceInfo: navigator.userAgent
+        },
+        trainingData: state.trainingData,
+        analytics: {
+          totals: state.totals,
+          confusion: state.confusion,
+          accuracy: state.labeled > 0 ? (state.correctCount / state.labeled) * 100 : 0,
+          averageLatency: state.rollingLatency.length > 0 ? 
+            state.rollingLatency.reduce((a, b) => a + b) / state.rollingLatency.length : 0
+        }
+      };
+
+      downloadFile(
+        JSON.stringify(exportData, null, 2),
+        'training_data_export.json',
+        'application/json'
+      );
+    }
+
+    function downloadFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    // Event Listeners
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 's' || e.key === 'S') {
+        if (!state.isListening) initializeSystem();
+        else stopSystem();
+      }
+      if (e.key === 'v' || e.key === 'V') {
+        if (!state.isCameraActive) startCamera();
+        else stopCamera();
+      }
+      if (e.key === 'c' || e.key === 'C') {
+        document.getElementById('markCorrect').click();
+      }
+      if (e.key === 'i' || e.key === 'I') {
+        document.getElementById('markIncorrect').click();
+      }
+      if (e.key === 'd' || e.key === 'D') {
+        downloadEnhancedLogs();
+      }
+
+      const num = parseInt(e.key);
+      if (!isNaN(num) && num > 0 && num <= state.classLabels.length) {
+        document.getElementById('truthSelect').selectedIndex = num;
+      }
+    });
+
+    // Initialize when page loads
+    window.addEventListener('load', () => {
+      document.getElementById('startbtn').addEventListener('click', initializeSystem);
+      document.getElementById('stopbtn').addEventListener('click', stopSystem);
+      document.getElementById('startCamera').addEventListener('click', startCamera);
+      document.getElementById('stopCamera').addEventListener('click', stopCamera);
+      document.getElementById('toggleCloud').addEventListener('click', toggleCloudConnection);
+      document.getElementById('downloadLogs').addEventListener('click', downloadEnhancedLogs);
+      document.getElementById('downloadTrainingData').addEventListener('click', downloadTrainingData);
+      document.getElementById('testVibration').addEventListener('click', () => {
+        triggerEnhancedVibration('Police');
+      });
+
+      // Validation buttons
+      document.getElementById('markCorrect').addEventListener('click', () => {
+        if (!state.logs.length) return;
+        const trueLbl = document.getElementById('truthSelect').value;
+        const latest = state.logs[0];
+        if (!trueLbl) return;
+
+        latest.trueLabel = trueLbl;
+        latest.correct = (latest.audioClass === trueLbl);
+        if (latest.correct) state.correctCount++;
+        state.labeled++;
+
+        updateAccuracy();
+        state.confusion[trueLbl][latest.audioClass]++;
+        renderLogs();
+      });
+
+      document.getElementById('markIncorrect').addEventListener('click', () => {
+        if (!state.logs.length) return;
+        const trueLbl = document.getElementById('truthSelect').value;
+        const latest = state.logs[0];
+        if (!trueLbl) return;
+
+        latest.trueLabel = trueLbl;
+        latest.correct = (latest.audioClass === trueLbl);
+        state.labeled++;
+        if (latest.correct) state.correctCount++;
+
+        updateAccuracy();
+        state.confusion[trueLbl][latest.audioClass]++;
+        renderLogs();
+      });
+
+      console.log("🚗 Enhanced Driving Assistant for Deaf People loaded successfully");
+      console.log("📱 Features: Audio + Visual + Haptic + Cloud + AI Learning");
+    });
+
+    // Service Worker Registration for PWA capabilities
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/service-worker.js')
+        .then(reg => console.log('🔧 Service Worker registered'))
+        .catch(err => console.log('🔧 Service Worker registration failed'));
+    }
+  </script>
+</body>
+</html>

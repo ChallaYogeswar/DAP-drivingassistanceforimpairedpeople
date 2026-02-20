@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Driving Assistant — Enhanced Metrics & Features</title>
+  <style>
+    body{font-family:Segoe UI, Roboto, Arial, sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;margin:0;padding:18px;background:linear-gradient(180deg,#f6f9ff,#e9f7ff)}
+    #controls{margin:12px;width:95%;max-width:1100px}
+    #metrics{width:100%;max-width:1100px;background:#fff;border-radius:12px;padding:16px;box-shadow:0 6px 18px rgba(0,0,0,0.08)}
+    .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .card{flex:1;min-width:140px;padding:12px;border-radius:8px;background:#f7fbff}
+    .big{font-size:18px;font-weight:600}
+    #label-container>div{padding:6px;margin:6px;border-radius:6px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,0.06)}
+    button{cursor:pointer;padding:10px 14px;border-radius:8px;border:0;background:#0b69ff;color:#fff}
+    button.warn{background:#ff6b6b}
+    button.stop{background:#ff3b30}
+    select,input{padding:8px;border-radius:8px;border:1px solid #ddd}
+    #log-table{width:100%;border-collapse:collapse}
+    #log-table th,#log-table td{border:1px solid #eee;padding:6px;font-size:12px}
+    .charts{display:flex;gap:12px;margin-top:10px}
+    .chartcard{flex:1;background:#fff;padding:8px;border-radius:8px}
+    .hint{font-size:13px;color:#444;margin-top:8px}
+    canvas{max-width:100%}
+  </style>
+</head>
+
+<body>
+  <div id="controls" class="row">
+    <button id="startbtn">Start Model (S)</button>
+    <button id="stopbtn" class="stop" style="display:none">Stop (S)</button>
+    <select id="truthSelect"><option value="">-- True label (for validation) --</option></select>
+    <button id="markCorrect">Mark Correct (C)</button>
+    <button id="markIncorrect" class="warn">Mark Incorrect (I)</button>
+    <label style="display:flex;align-items:center;gap:6px"><input id="autoLabel" type="checkbox"/>Auto-label top if confidence ≥ <input id="autoThresh" type="number" value="0.95" step="0.01" style="width:80px"/></label>
+    <button id="downloadLogs" style="background:#1aa260">Download Logs (D)</button>
+    <button id="downloadConf" style="background:#6b5cff">Download Confusion</button>
+  </div>
+
+  <div id="metrics">
+    <div class="row" style="margin-bottom:12px">
+      <div class="card"><div class="big">Model load time</div><div id="modelLoad">— ms</div></div>
+      <div class="card"><div class="big">Last processing time</div><div id="procTime">— ms</div></div>
+      <div class="card"><div class="big">Total predictions</div><div id="totalPred">0</div></div>
+      <div class="card"><div class="big">Labeled samples</div><div id="labeledCount">0</div></div>
+      <div class="card"><div class="big">Accuracy</div><div id="accuracy">—</div></div>
+    </div>
+
+    <div style="margin-bottom:12px">
+      <div class="big">Realtime confidences</div>
+      <div id="label-container"></div>
+    </div>
+
+    <div style="margin-bottom:12px">
+      <div class="big">Top prediction (debounced)</div>
+      <div id="topPred" style="font-size:18px;padding:10px;background:#fff;border-radius:8px;margin-top:6px"></div>
+    </div>
+
+    <div class="charts">
+      <div class="chartcard"><div class="big">Accuracy over time</div><canvas id="accChart" height="120"></canvas></div>
+      <div class="chartcard"><div class="big">Latency (ms) — recent</div><canvas id="latChart" height="120"></canvas></div>
+      <div class="chartcard"><div class="big">Confusion Matrix Heatmap</div><canvas id="confChart" height="120"></canvas></div>
+    </div>
+
+    <div style="margin-top:12px">
+      <div class="big">Recent logs</div>
+      <div style="max-height:220px;overflow:auto;margin-top:8px;background:#fbfcff;padding:6px;border-radius:8px">
+        <table id="log-table"><thead><tr><th>time</th><th>predicted</th><th>confidence</th><th>trueLabel</th><th>correct</th><th>procMs</th></tr></thead><tbody id="logs"></tbody></table>
+      </div>
+    </div>
+
+    <div class="hint">Keyboard shortcuts: S = Start/Stop, numbers 1..n = set true label, C = mark correct, I = mark incorrect, D = download logs</div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/speech-commands@0.4.0/dist/speech-commands.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@2.9.4/dist/Chart.min.js"></script>
+  <script>
+    const URL = "https://teachablemachine.withgoogle.com/models/i5zed7U5J/";
+    let recognizer=null,classLabels=[],listening=false,logs=[],totals={},labeled=0,correctCount=0,confusion={},rollingLatency=[],accHistory=[],debounce={label:'',time:0};
+
+    async function createModel(){
+      const start=performance.now();
+      const checkpointURL=URL+"model.json";const metadataURL=URL+"metadata.json";
+      const r = speechCommands.create("BROWSER_FFT",undefined,checkpointURL,metadataURL);
+      await r.ensureModelLoaded();
+      document.getElementById('modelLoad').innerText=(performance.now()-start).toFixed(2)+" ms";
+      return r;
+    }
+
+    function updateLabelContainer(){
+      const container=document.getElementById('label-container');container.innerHTML='';
+      for(let i=0;i<classLabels.length;i++){const el=document.createElement('div');el.id='lab-'+i;el.innerText=(i+1)+'. '+classLabels[i]+": 0.00";container.appendChild(el);}    
+      const sel=document.getElementById('truthSelect');sel.innerHTML='<option value="">-- True label (for validation) --</option>';
+      for(let i=0;i<classLabels.length;i++){const o=document.createElement('option');o.value=classLabels[i];o.innerText=(i+1)+'. '+classLabels[i];sel.appendChild(o);}    
+    }
+
+    let accChart=null,latChart=null,confChart=null;
+    function createCharts(){
+      accChart=new Chart(document.getElementById('accChart').getContext('2d'),{type:'line',data:{labels:[],datasets:[{label:'Accuracy %',data:[],fill:false}]},options:{animation:false,scales:{yAxes:[{ticks:{beginAtZero:true,max:100}}]}}});
+      latChart=new Chart(document.getElementById('latChart').getContext('2d'),{type:'line',data:{labels:[],datasets:[{label:'Latency ms',data:[],fill:false}]},options:{animation:false,scales:{yAxes:[{ticks:{beginAtZero:true}}]}}});
+      confChart=new Chart(document.getElementById('confChart').getContext('2d'),{type:'heatmap',data:{labels:[],datasets:[]},options:{legend:{display:false}}});
+    }
+
+    function updateConfusionChart(){
+      const labels=classLabels;
+      const data=[];for(let i=0;i<labels.length;i++){for(let j=0;j<labels.length;j++){data.push({x:labels[j],y:labels[i],v:confusion[labels[i]][labels[j]]});}}
+      confChart.data.labels=labels;confChart.data.datasets=[{label:'Confusion',data}];confChart.update();
+    }
+
+    async function init(){
+      if(listening) return;document.getElementById('startbtn').style.display='none';document.getElementById('stopbtn').style.display='inline-block';
+      recognizer=await createModel();classLabels=recognizer.wordLabels();updateLabelContainer();createCharts();
+      for(const l of classLabels){totals[l]=0;confusion[l]={};for(const m of classLabels){confusion[l][m]=0;}}
+
+      recognizer.listen(result=>{
+        const cbEnter=performance.now();
+        const scores=result.scores;let topIndex=0;for(let i=1;i<scores.length;i++){if(scores[i]>scores[topIndex]) topIndex=i;}
+        const pred=classLabels[topIndex],conf=scores[topIndex];
+        if(pred===debounce.label && performance.now()-debounce.time<500) return;debounce.label=pred;debounce.time=performance.now();
+        totals[pred]++;document.getElementById('totalPred').innerText=Object.values(totals).reduce((a,b)=>a+b,0);
+        for(let i=0;i<classLabels.length;i++){const el=document.getElementById('lab-'+i);if(el) el.innerText=(i+1)+'. '+classLabels[i]+": "+scores[i].toFixed(3);}        
+        document.getElementById('topPred').innerText=pred+" ("+conf.toFixed(3)+")";
+        const proc=(performance.now()-cbEnter).toFixed(2);document.getElementById('procTime').innerText=proc+" ms";rollingLatency.push(Number(proc));if(rollingLatency.length>200) rollingLatency.shift();updateLatencyChart(proc);
+        const row={time:new Date().toISOString(),predicted:pred,confidence:conf.toFixed(3),trueLabel:'',correct:'',procMs:proc};
+        if(document.getElementById('autoLabel').checked){const thresh=parseFloat(document.getElementById('autoThresh').value||0.95);if(conf>=thresh){row.trueLabel=pred;row.correct=true;correctCount++;labeled++;document.getElementById('labeledCount').innerText=labeled;document.getElementById('accuracy').innerText=((correctCount/labeled)*100).toFixed(2)+' %';confusion[row.trueLabel][row.predicted]++;updateAccuracyChart();updateConfusionChart();}}
+        logs.unshift(row);if(logs.length>200) logs.pop();renderLogs();
+      },{includeSpectrogram:true,probabilityThreshold:0.4,invokeCallbackOnNoiseAndUnknown:true,overlapFactor:0.5});
+      listening=true;
+    }
+
+    function stopListening(){if(!recognizer) return;recognizer.stopListening();listening=false;document.getElementById('startbtn').style.display='inline-block';document.getElementById('stopbtn').style.display='none';}
+
+    function renderLogs(){const tbody=document.getElementById('logs');tbody.innerHTML='';for(const r of logs){const tr=document.createElement('tr');tr.innerHTML='<td>'+r.time+'</td><td>'+r.predicted+'</td><td>'+r.confidence+'</td><td>'+(r.trueLabel||'')+'</td><td>'+(r.correct||'')+'</td><td>'+r.procMs+'</td>';tbody.appendChild(tr);} }
+
+    document.getElementById('markCorrect').addEventListener('click',()=>{if(!logs.length) return;const trueLbl=document.getElementById('truthSelect').value;const latest=logs[0];if(!trueLbl) return;latest.trueLabel=trueLbl;latest.correct=(latest.predicted===trueLbl);if(latest.correct) correctCount++;labeled++;document.getElementById('labeledCount').innerText=labeled;document.getElementById('accuracy').innerText=((correctCount/labeled)*100).toFixed(2)+' %';confusion[trueLbl][latest.predicted]++;updateAccuracyChart();updateConfusionChart();renderLogs();});
+
+    document.getElementById('markIncorrect').addEventListener('click',()=>{if(!logs.length) return;const trueLbl=document.getElementById('truthSelect').value;const latest=logs[0];if(!trueLbl) return;latest.trueLabel=trueLbl;latest.correct=(latest.predicted===trueLbl);labeled++;if(latest.correct) correctCount++;document.getElementById('labeledCount').innerText=labeled;document.getElementById('accuracy').innerText=((correctCount/labeled)*100).toFixed(2)+' %';confusion[trueLbl][latest.predicted]++;updateAccuracyChart();updateConfusionChart();renderLogs();});
+
+    document.getElementById('downloadLogs').addEventListener('click',()=>{let csv='time,predicted,confidence,trueLabel,correct,procMs\n';for(const r of logs){csv+=[r.time,r.predicted,r.confidence,r.trueLabel||'',r.correct||'',r.procMs].join(',')+'\n';}const blob=new Blob([csv],{type:'text/csv'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='driving_assistant_logs.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);} );
+
+    document.getElementById('downloadConf').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({confusion,totals,accuracy:((correctCount||0)/(labeled||1))*100},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='confusion.json';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);} );
+
+    function updateLatencyChart(val){latChart.data.labels.push(new Date().toLocaleTimeString());latChart.data.datasets[0].data.push(Number(val));if(latChart.data.labels.length>40){latChart.data.labels.shift();latChart.data.datasets[0].data.shift();}latChart.update();}
+    function updateAccuracyChart(){const acc=((correctCount||0)/(labeled||1))*100;accHistory.push(acc);accChart.data.labels.push(''+accHistory.length);accChart.data.datasets[0].data.push(Number(acc.toFixed(2)));if(accChart.data.labels.length>40){accChart.data.labels.shift();accChart.data.datasets[0].data.shift();}accChart.update();}
+
+    document.addEventListener('keydown',e=>{
+      if(e.key==='s'||e.key==='S'){if(!listening) init(); else stopListening();}
+      if(e.key==='c'||e.key==='C'){document.getElementById('markCorrect').click();}
+      if(e.key==='i'||e.key==='I'){document.getElementById('markIncorrect').click();}
+      if(e.key==='d'||e.key==='D'){document.getElementById('downloadLogs').click();}
+      const num=parseInt(e.key);if(!isNaN(num)&&num>0&&num<=classLabels.length){document.getElementById('truthSelect').selectedIndex=num;}
+    });
+
+    window.addEventListener('load',()=>{document.getElementById('startbtn').addEventListener('click',init);document.getElementById('stopbtn').addEventListener('click',stopListening);});
+  </script>
+</body>
+
+</html>

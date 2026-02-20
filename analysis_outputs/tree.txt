@@ -1,0 +1,38 @@
+﻿analyze_project.ps1
+dsdp_with_metrics.html
+enhanced_driving_assistant.html
+mermaid.md
+PROJECT_AUDIT_REPORT.md
+service-worker.js
+.vscode
+	extensions.json
+Docs
+	architecture_flowchart.png
+	QUICK-START-Guide.pdf
+	README-Enhanced-Driving-Assistant.pdf
+DSAP ORIGIN
+	.replit
+	index.html
+	main.html
+	replit.nix
+	script.js
+	style.css
+	video1.mp4
+	.cache
+		replit
+			__replit_disk_meta.json
+			modules.stamp
+			modules
+			nix
+				env.json
+		typescript
+			4.8
+				package.json
+				package-lock.json
+	.config
+		configstore
+			update-notifier-npm.json
+			update-notifier-npm.json.2701252402
+Testing Report
+	enhanced_driving_assistant_logs.csv
+	training_data_export.json

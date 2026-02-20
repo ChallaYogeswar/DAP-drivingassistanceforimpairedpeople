@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="style.css" rel="stylesheet" type="text/css" />
+  <title>Driving Assistant</title>
+</head>
+
+<body class="mainpagebody">
+  <button id="startbtn" type="button" onclick="init()">Start</button>
+  <div id="textdiv">
+    <span class="textneedtobechange"> starting ..... </span>
+  </div>
+  <div id="label-container"></div>
+</body>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script
+  src="https://cdn.jsdelivr.net/npm/@tensorflow-models/speech-commands@0.4.0/dist/speech-commands.min.js"></script>
+<script type="text/javascript">
+
+  const URL = "https://teachablemachine.withgoogle.com/models/i5zed7U5J/";
+  const textneedtobechange = document.querySelector('.textneedtobechange');
+  textneedtobechange.style.display = 'none';
+  async function createModel() {
+    const checkpointURL = URL + "model.json"; 
+    const metadataURL = URL + "metadata.json"; 
+
+    const recognizer = speechCommands.create(
+      "BROWSER_FFT", 
+      undefined, 
+      checkpointURL,
+      metadataURL);
+
+ 
+    await recognizer.ensureModelLoaded();
+
+    return recognizer;
+  }
+
+  async function init() {
+    const startBtn = document.getElementById('startbtn');
+    const mainpagebody = document.querySelector('.mainpagebody');
+    startBtn.style.display = 'none';
+    textneedtobechange.style.display = 'block';
+    const recognizer = await createModel();
+    const classLabels = recognizer.wordLabels(); // get class labels
+    const labelContainer = document.getElementById("label-container");
+    for (let i = 0; i < classLabels.length; i++) {
+      labelContainer.appendChild(document.createElement("div"));
+    }
+
+    // listen() takes two arguments:
+    // 1. A callback function that is invoked anytime a word is recognized.
+    // 2. A configuration object with adjustable fields
+    recognizer.listen(result => {
+      console.log("classLabels", classLabels)
+      const scores = result.scores; // probability of prediction for each class
+      // render the probability scores per class
+      for (let i = 0; i < classLabels.length; i++) {
+        const classPrediction = classLabels[i] + ": " + result.scores[i].toFixed(2);
+        if (classLabels[i] == "Background Noise" && result.scores[i].toFixed(2) >= 0.90) {
+          mainpagebody.style.backgroundColor = 'lightgreen';
+          textneedtobechange.innerHTML = " You are in safe zone you can drive your Ambulance freely";
+        } else if (classLabels[i] == "police" && result.scores[i].toFixed(2) >= 0.95) {
+          window.navigator.vibrate(1000);
+          mainpagebody.style.backgroundColor = 'blue';
+          textneedtobechange.innerHTML = "Police is around you ,  please take your vehicle by side";
+        } else if (classLabels[i] == "Ambulance" && result.scores[i].toFixed(2) >= 0.95) {
+          window.navigator.vibrate([300, 1000, 200]);
+          textneedtobechange.innerHTML = "Ambulance is around you,  please take your vehicle by side or move faster by helping  Ambulance ";
+          mainpagebody.style.backgroundColor = 'red';
+        }
+      }
+    }, {
+      includeSpectrogram: true, // in case listen should return result.spectrogram
+      probabilityThreshold: 0.75,
+      invokeCallbackOnNoiseAndUnknown: true,
+      overlapFactor: 0.50 // probably want between 0.5 and 0.75. More info in README
+    });
+
+    // Stop the recognition in 5 seconds.
+    // setTimeout(() => recognizer.stopListening(), 5000);
+  }
+</script>
+
+</html>
